@@ -63,7 +63,7 @@ ContactSolverSystem::ContactSolverSystem(MemoryManager& memoryManager, PhysicsWo
 }
 
 // Initialize the contact constraints
-void ContactSolverSystem::init(Array<ContactManifold>* contactManifolds, Array<ContactPoint>* contactPoints, decimal timeStep) {
+void ContactSolverSystem::init(Array<ContactManifold>* contactManifolds, Array<ContactPoint>* contactPoints, decimal timeStep, bool isSecondPass) {
 
     mAllContactManifolds = contactManifolds;
     mAllContactPoints = contactPoints;
@@ -96,12 +96,14 @@ void ContactSolverSystem::init(Array<ContactManifold>* contactManifolds, Array<C
     for (uint32 i = 0; i < nbIslands; i++) {
 
         if (mIslands.nbContactManifolds[i] > 0) {
-            initializeForIsland(i);
+            initializeForIsland(i, isSecondPass);
         }
     }
 
-    // Warmstarting
-    warmStart();
+    // Warmstarting (only on first pass; second pass continues from solved velocities and impulses)
+    if (!isSecondPass) {
+        warmStart();
+    }
 }
 
 // Release allocated memory
@@ -112,7 +114,7 @@ void ContactSolverSystem::reset() {
 }
 
 // Initialize the constraint solver for a given island
-void ContactSolverSystem::initializeForIsland(uint32 islandIndex) {
+void ContactSolverSystem::initializeForIsland(uint32 islandIndex, bool isSecondPass) {
 
     RP3D_PROFILE("ContactSolver::initializeForIsland()", mProfiler);
 
@@ -238,14 +240,20 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex) {
             // of inside the solve() method because we need to use the velocity difference
             // at the beginning of the contact. Note that if it is a resting contact (normal
             // velocity bellow a given threshold), we do not add a restitution velocity bias
-            mContactPoints[mNbContactPoints].restitutionBias = 0.0;
-            // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
-            decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
-                                 deltaV.y * mContactPoints[mNbContactPoints].normal.y +
-                                 deltaV.z * mContactPoints[mNbContactPoints].normal.z;
-            const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
-            if (deltaVDotN < -mRestitutionVelocityThreshold) {
-                mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
+            if (isSecondPass) {
+                mContactPoints[mNbContactPoints].restitutionBias = externalContact.getRestitutionBias();
+            }
+            else {
+                mContactPoints[mNbContactPoints].restitutionBias = 0.0;
+                // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
+                decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
+                                     deltaV.y * mContactPoints[mNbContactPoints].normal.y +
+                                     deltaV.z * mContactPoints[mNbContactPoints].normal.z;
+                const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
+                if (deltaVDotN < -mRestitutionVelocityThreshold) {
+                    mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
+                }
+                externalContact.setRestitutionBias(mContactPoints[mNbContactPoints].restitutionBias);
             }
 
             mContactConstraints[mNbContactManifolds].normal.x += mContactPoints[mNbContactPoints].normal.x;
@@ -288,8 +296,14 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex) {
                                       v1.z - w1.x * mContactConstraints[mNbContactManifolds].r1Friction.y +
                                       w1.y * mContactConstraints[mNbContactManifolds].r1Friction.x);
 
-        // Compute the friction vectors
-        computeFrictionVectors(deltaVFrictionPoint, mContactConstraints[mNbContactManifolds]);
+        // Compute the friction vectors (on second pass keep the first pass's basis matching stored impulses)
+        if (isSecondPass) {
+            mContactConstraints[mNbContactManifolds].frictionVector1 = externalManifold.frictionVector1;
+            mContactConstraints[mNbContactManifolds].frictionVector2 = externalManifold.frictionVector2;
+        }
+        else {
+            computeFrictionVectors(deltaVFrictionPoint, mContactConstraints[mNbContactManifolds]);
+        }
 
         // Compute the inverse mass matrix K for the friction constraints at the center of
         // the contact manifold
@@ -476,7 +490,7 @@ void ContactSolverSystem::warmStart() {
 }
 
 // Solve the contacts
-void ContactSolverSystem::solve() {
+void ContactSolverSystem::solve(bool solveSplitImpulses) {
 
     RP3D_PROFILE("ContactSolverSystem::solve()", mProfiler);
 
@@ -561,7 +575,7 @@ void ContactSolverSystem::solve() {
             sumPenetrationImpulse += mContactPoints[contactPointIndex].penetrationImpulse;
 
             // If the split impulse position correction is active
-            if (mIsSplitImpulseActive) {
+            if (mIsSplitImpulseActive && solveSplitImpulses) {
 
                 // Split impulse (position correction)
                 const Vector3& v1Split = mRigidBodyComponents.mSplitLinearVelocities[rigidBody1Index];

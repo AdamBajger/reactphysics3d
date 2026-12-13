@@ -282,7 +282,7 @@ class PhysicsWorld {
         void setJointDisabled(Entity jointEntity, bool isDisabled);
 
         /// Solve the contacts and constraints
-        void solveContactsAndConstraints(decimal timeStep);
+        void solveContactsAndConstraints(decimal timeStep, bool isSecondPass = false);
 
         /// Solve the position error correction of the constraints
         void solvePositionCorrection();
@@ -354,8 +354,8 @@ class PhysicsWorld {
         /// First half of update(): detection, velocity integration, and contact/constraint solve
         void updateFirstHalf(decimal timeStep);
 
-        /// Second half of update(): position integration, state update, sleep, and cleanup
-        void updateSecondHalf(decimal timeStep);
+        /// Second half of update(): optional second contact solve, position integration, state update, sleep, and cleanup
+        void updateSecondHalf(decimal timeStep, bool resolveContacts = false);
 
         /// Get the number of iterations for the velocity constraint solver
         uint16 getNbIterationsVelocitySolver() const;

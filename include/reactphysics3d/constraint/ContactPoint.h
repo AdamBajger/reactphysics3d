@@ -66,6 +66,9 @@ class ContactPoint {
         /// Cached penetration impulse
         decimal mPenetrationImpulse;
 
+        /// Restitution velocity bias computed on the first contact solve pass
+        decimal mRestitutionBias;
+
         /// True if the contact point is obsolete
         bool mIsObsolete;
 
@@ -88,6 +91,12 @@ class ContactPoint {
 
         /// Set the cached penetration impulse
         void setPenetrationImpulse(decimal impulse);
+
+        /// Return the cached restitution bias
+        decimal getRestitutionBias() const;
+
+        /// Set the cached restitution bias
+        void setRestitutionBias(decimal bias);
 
 
         /// Set the mIsRestingContact variable
@@ -184,6 +193,14 @@ RP3D_FORCE_INLINE bool ContactPoint::isSimilarWithContactPoint(const ContactPoin
  */
 RP3D_FORCE_INLINE void ContactPoint::setPenetrationImpulse(decimal impulse) {
     mPenetrationImpulse = impulse;
+}
+
+RP3D_FORCE_INLINE decimal ContactPoint::getRestitutionBias() const {
+    return mRestitutionBias;
+}
+
+RP3D_FORCE_INLINE void ContactPoint::setRestitutionBias(decimal bias) {
+    mRestitutionBias = bias;
 }
 
 // Return true if the contact is a resting contact

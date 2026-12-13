@@ -57,7 +57,7 @@ ConstraintSolverSystem::ConstraintSolverSystem(PhysicsWorld& world, Islands& isl
 }
 
 // Initialize the constraint solver
-void ConstraintSolverSystem::initialize(decimal dt) {
+void ConstraintSolverSystem::initialize(decimal dt, bool warmStart) {
 
     RP3D_PROFILE("ConstraintSolverSystem::initialize()", mProfiler);
 
@@ -82,7 +82,7 @@ void ConstraintSolverSystem::initialize(decimal dt) {
     mSolveHingeJointSystem.initBeforeSolve();
     mSolveSliderJointSystem.initBeforeSolve();
 
-    if (mIsWarmStartingActive) {
+    if (mIsWarmStartingActive && warmStart) {
         mSolveBallAndSocketJointSystem.warmstart();
         mSolveFixedJointSystem.warmstart();
         mSolveHingeJointSystem.warmstart();

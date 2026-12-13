@@ -195,7 +195,7 @@ class ConstraintSolverSystem {
         ~ConstraintSolverSystem() = default;
 
         /// Initialize the constraint solver
-        void initialize(decimal dt);
+        void initialize(decimal dt, bool warmStart = true);
 
         /// Solve the constraints
         void solveVelocityConstraints();

@@ -369,17 +369,17 @@ class ContactSolverSystem {
         ~ContactSolverSystem() = default;
 
         /// Initialize the contact constraints
-        void init(Array<ContactManifold>* contactManifolds, Array<ContactPoint>* contactPoints, decimal timeStep);
+        void init(Array<ContactManifold>* contactManifolds, Array<ContactPoint>* contactPoints, decimal timeStep, bool isSecondPass = false);
 
         /// Initialize the constraint solver for a given island
-        void initializeForIsland(uint32 islandIndex);
+        void initializeForIsland(uint32 islandIndex, bool isSecondPass = false);
 
         /// Store the computed impulses to use them to
         /// warm start the solver at the next iteration
         void storeImpulses();
 
         /// Solve the contacts
-        void solve();
+        void solve(bool solveSplitImpulses = true);
 
         /// Release allocated memory
         void reset();

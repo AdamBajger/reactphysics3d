@@ -281,12 +281,32 @@ void PhysicsWorld::updateFirstHalf(decimal timeStep) {
 
     // Solve the contacts and constraints
     solveContactsAndConstraints(timeStep);
+
+    // Publish contact-solved velocities so external coupling callers running
+    // between the two halves read post-contact velocities and apply impulses on top of them.
+    const uint32 nbRigidBodyComponents = mRigidBodyComponents.getNbEnabledComponents();
+    for (uint32 i = 0; i < nbRigidBodyComponents; i++) {
+        mRigidBodyComponents.mLinearVelocities[i] = mRigidBodyComponents.mConstrainedLinearVelocities[i];
+        mRigidBodyComponents.mAngularVelocities[i] = mRigidBodyComponents.mConstrainedAngularVelocities[i];
+    }
 }
 
-// Second half of update(): position integration, state update, sleep, and cleanup
-void PhysicsWorld::updateSecondHalf(decimal timeStep) {
+// Second half of update(): optional second contact solve, position integration, state update, sleep, and cleanup
+void PhysicsWorld::updateSecondHalf(decimal timeStep, bool resolveContacts) {
 
     RP3D_PROFILE("PhysicsWorld::updateSecondHalf()", mProfiler);
+
+    if (resolveContacts) {
+        // Pull back any velocity impulses applied between the two halves (and
+        // initialize constrained velocities for any body woken in between).
+        const uint32 nbRigidBodyComponents = mRigidBodyComponents.getNbEnabledComponents();
+        for (uint32 i = 0; i < nbRigidBodyComponents; i++) {
+            mRigidBodyComponents.mConstrainedLinearVelocities[i] = mRigidBodyComponents.mLinearVelocities[i];
+            mRigidBodyComponents.mConstrainedAngularVelocities[i] = mRigidBodyComponents.mAngularVelocities[i];
+        }
+        updateBodiesInverseWorldInertiaTensors();
+        solveContactsAndConstraints(timeStep, true);
+    }
 
     // Integrate the position and orientation of each body
     mDynamicsSystem.integrateRigidBodiesPositions(timeStep, mContactSolverSystem.isSplitImpulseActive());
@@ -331,24 +351,24 @@ void PhysicsWorld::updateBodiesInverseWorldInertiaTensors() {
 }
 
 // Solve the contacts and constraints
-void PhysicsWorld::solveContactsAndConstraints(decimal timeStep) {
+void PhysicsWorld::solveContactsAndConstraints(decimal timeStep, bool isSecondPass) {
 
     RP3D_PROFILE("PhysicsWorld::solveContactsAndConstraints()", mProfiler);
 
     // ---------- Solve velocity constraints for joints and contacts ---------- //
 
     // Initialize the contact solver
-    mContactSolverSystem.init(mCollisionDetection.mCurrentContactManifolds, mCollisionDetection.mCurrentContactPoints, timeStep);
+    mContactSolverSystem.init(mCollisionDetection.mCurrentContactManifolds, mCollisionDetection.mCurrentContactPoints, timeStep, isSecondPass);
 
     // Initialize the constraint solver
-    mConstraintSolverSystem.initialize(timeStep);
+    mConstraintSolverSystem.initialize(timeStep, !isSecondPass);
 
     // For each iteration of the velocity solver
     for (uint32 i=0; i<mNbVelocitySolverIterations; i++) {
 
         mConstraintSolverSystem.solveVelocityConstraints();
 
-        mContactSolverSystem.solve();
+        mContactSolverSystem.solve(!isSecondPass);
     }
 
     mContactSolverSystem.storeImpulses();
