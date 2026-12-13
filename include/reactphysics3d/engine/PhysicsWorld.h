@@ -351,6 +351,12 @@ class PhysicsWorld {
         /// Update the physics simulation
         void update(decimal timeStep);
 
+        /// First half of update(): detection, velocity integration, and contact/constraint solve
+        void updateFirstHalf(decimal timeStep);
+
+        /// Second half of update(): position integration, state update, sleep, and cleanup
+        void updateSecondHalf(decimal timeStep);
+
         /// Get the number of iterations for the velocity constraint solver
         uint16 getNbIterationsVelocitySolver() const;
 

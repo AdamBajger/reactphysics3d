@@ -238,13 +238,20 @@ AABB PhysicsWorld::getWorldAABB(const Collider* collider) const {
  */
 void PhysicsWorld::update(decimal timeStep) {
 
+    updateFirstHalf(timeStep);
+    updateSecondHalf(timeStep);
+}
+
+// First half of update(): detection, velocity integration, and contact/constraint solve
+void PhysicsWorld::updateFirstHalf(decimal timeStep) {
+
 #ifdef IS_RP3D_PROFILING_ENABLED
 
     // Increment the frame counter of the profiler
     mProfiler->incrementFrameCounter();
 #endif
 
-    RP3D_PROFILE("PhysicsWorld::update()", mProfiler);
+    RP3D_PROFILE("PhysicsWorld::updateFirstHalf()", mProfiler);
 
     // Reset the debug renderer
     if (mIsDebugRenderingEnabled) {
@@ -274,6 +281,12 @@ void PhysicsWorld::update(decimal timeStep) {
 
     // Solve the contacts and constraints
     solveContactsAndConstraints(timeStep);
+}
+
+// Second half of update(): position integration, state update, sleep, and cleanup
+void PhysicsWorld::updateSecondHalf(decimal timeStep) {
+
+    RP3D_PROFILE("PhysicsWorld::updateSecondHalf()", mProfiler);
 
     // Integrate the position and orientation of each body
     mDynamicsSystem.integrateRigidBodiesPositions(timeStep, mContactSolverSystem.isSplitImpulseActive());
