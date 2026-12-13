@@ -270,6 +270,17 @@ class PhysicsWorld {
         /// becomes smaller than the sleep velocity.
         decimal mTimeBeforeSleep;
 
+        struct FirstHalfBodyVelocities {
+            Entity entity;
+            Vector3 initialLinearVelocity;
+            Vector3 initialAngularVelocity;
+            Vector3 publishedLinearVelocity;
+            Vector3 publishedAngularVelocity;
+        };
+
+        /// Saved pre- and post-first-pass velocities so updateSecondHalf can form v0 + dv_coupling
+        Array<FirstHalfBodyVelocities> mFirstHalfBodyVelocities;
+
         // -------------------- Methods -------------------- //
 
         /// Constructor

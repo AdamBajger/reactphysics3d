@@ -100,9 +100,13 @@ void ContactSolverSystem::init(Array<ContactManifold>* contactManifolds, Array<C
         }
     }
 
-    // Warmstarting (only on first pass; second pass continues from solved velocities and impulses)
+    // Warmstarting on first pass; on second pass, restore resting-contact warm-start
+    // deltas so impulses overwritten by the first pass do not force cold-start PGS.
     if (!isSecondPass) {
         warmStart();
+    }
+    else {
+        restoreWarmStart();
     }
 }
 
@@ -192,6 +196,13 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex, bool isSecondP
             mContactPoints[mNbContactPoints].r2.z = p2.z - x2.z;
             mContactPoints[mNbContactPoints].penetrationDepth = externalContact.getPenetrationDepth();
             mContactPoints[mNbContactPoints].isRestingContact = externalContact.getIsRestingContact();
+            if (!isSecondPass) {
+                externalContact.setWasRestingContact(mContactPoints[mNbContactPoints].isRestingContact);
+                externalContact.setPreviousPenetrationImpulse(
+                        mContactPoints[mNbContactPoints].isRestingContact
+                        ? externalContact.getPenetrationImpulse()
+                        : decimal(0.0));
+            }
             externalContact.setIsRestingContact(true);
             mContactPoints[mNbContactPoints].penetrationImpulse = externalContact.getPenetrationImpulse();
             mContactPoints[mNbContactPoints].penetrationSplitImpulse = 0.0;
@@ -238,22 +249,16 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex, bool isSecondP
 
             // Compute the restitution velocity bias "b". We compute this here instead
             // of inside the solve() method because we need to use the velocity difference
-            // at the beginning of the contact. Note that if it is a resting contact (normal
-            // velocity bellow a given threshold), we do not add a restitution velocity bias
-            if (isSecondPass) {
-                mContactPoints[mNbContactPoints].restitutionBias = externalContact.getRestitutionBias();
-            }
-            else {
-                mContactPoints[mNbContactPoints].restitutionBias = 0.0;
-                // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
-                decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
-                                     deltaV.y * mContactPoints[mNbContactPoints].normal.y +
-                                     deltaV.z * mContactPoints[mNbContactPoints].normal.z;
-                const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
-                if (deltaVDotN < -mRestitutionVelocityThreshold) {
-                    mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
-                }
-                externalContact.setRestitutionBias(mContactPoints[mNbContactPoints].restitutionBias);
+            // at the beginning of the contact (on the second pass, mLinear/AngularVelocities
+            // holds v0 + dv_coupling so coupling-driven impacts get exact restitution once).
+            mContactPoints[mNbContactPoints].restitutionBias = 0.0;
+            // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
+            decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
+                                 deltaV.y * mContactPoints[mNbContactPoints].normal.y +
+                                 deltaV.z * mContactPoints[mNbContactPoints].normal.z;
+            const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
+            if (deltaVDotN < -mRestitutionVelocityThreshold) {
+                mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
             }
 
             mContactConstraints[mNbContactManifolds].normal.x += mContactPoints[mNbContactPoints].normal.x;
@@ -392,6 +397,7 @@ void ContactSolverSystem::warmStart() {
 
         // If we solve the friction constraints at the center of the contact manifold and there is
         // at least one resting contact point in the contact manifold
+        mContactConstraints[c].externalContactManifold->hadRestingContact = atLeastOneRestingContactPoint;
         if (atLeastOneRestingContactPoint) {
 
             // Project the old friction impulses (with old friction vectors) into the new friction
@@ -404,6 +410,10 @@ void ContactSolverSystem::warmStart() {
                                          mContactConstraints[c].friction2Impulse * mContactConstraints[c].oldFrictionVector2.z);
             mContactConstraints[c].friction1Impulse = oldFrictionImpulse.dot(mContactConstraints[c].frictionVector1);
             mContactConstraints[c].friction2Impulse = oldFrictionImpulse.dot(mContactConstraints[c].frictionVector2);
+
+            mContactConstraints[c].externalContactManifold->previousFrictionImpulse1 = mContactConstraints[c].friction1Impulse;
+            mContactConstraints[c].externalContactManifold->previousFrictionImpulse2 = mContactConstraints[c].friction2Impulse;
+            mContactConstraints[c].externalContactManifold->previousFrictionTwistImpulse = mContactConstraints[c].frictionTwistImpulse;
 
             // ------ First friction constraint at the center of the contact manifold ------ //
 
@@ -485,6 +495,113 @@ void ContactSolverSystem::warmStart() {
             mContactConstraints[c].friction1Impulse = 0.0;
             mContactConstraints[c].friction2Impulse = 0.0;
             mContactConstraints[c].frictionTwistImpulse = 0.0;
+            mContactConstraints[c].externalContactManifold->previousFrictionImpulse1 = 0.0;
+            mContactConstraints[c].externalContactManifold->previousFrictionImpulse2 = 0.0;
+            mContactConstraints[c].externalContactManifold->previousFrictionTwistImpulse = 0.0;
+        }
+    }
+}
+
+// Restore previous-step warm-start impulses for resting contacts on the second pass.
+// The first pass ran without external coupling impulses, so for resting contacts it
+// solved cached impulses down to rigid forces alone. Applying the delta (previous - firstPass)
+// restores the previous step's warm-start without double-applying the first pass's impulse,
+// while leaving new (impact) contacts continuing from the first pass's solved state.
+void ContactSolverSystem::restoreWarmStart() {
+
+    RP3D_PROFILE("ContactSolver::restoreWarmStart()", mProfiler);
+
+    uint32 contactPointIndex = 0;
+
+    for (uint32 c = 0; c < mNbContactManifolds; c++) {
+
+        const uint32 rigidBody1Index = mContactConstraints[c].rigidBodyComponentIndexBody1;
+        const uint32 rigidBody2Index = mContactConstraints[c].rigidBodyComponentIndexBody2;
+
+        for (short int i = 0; i < mContactConstraints[c].nbContacts; i++) {
+
+            ContactPoint* externalContact = mContactPoints[contactPointIndex].externalContact;
+            if (externalContact->getWasRestingContact()) {
+                const decimal previous = externalContact->getPreviousPenetrationImpulse();
+                const decimal deltaLambda = previous - mContactPoints[contactPointIndex].penetrationImpulse;
+                mContactPoints[contactPointIndex].penetrationImpulse = previous;
+
+                if (deltaLambda != decimal(0.0)) {
+                    const Vector3 impulsePenetration(mContactPoints[contactPointIndex].normal.x * deltaLambda,
+                                                     mContactPoints[contactPointIndex].normal.y * deltaLambda,
+                                                     mContactPoints[contactPointIndex].normal.z * deltaLambda);
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody1Index].x -= mContactConstraints[c].massInverseBody1 * impulsePenetration.x * mContactConstraints[c].linearLockAxisFactorBody1.x;
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody1Index].y -= mContactConstraints[c].massInverseBody1 * impulsePenetration.y * mContactConstraints[c].linearLockAxisFactorBody1.y;
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody1Index].z -= mContactConstraints[c].massInverseBody1 * impulsePenetration.z * mContactConstraints[c].linearLockAxisFactorBody1.z;
+
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index].x -= mContactPoints[contactPointIndex].i1TimesR1CrossN.x * mContactConstraints[c].angularLockAxisFactorBody1.x * deltaLambda;
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index].y -= mContactPoints[contactPointIndex].i1TimesR1CrossN.y * mContactConstraints[c].angularLockAxisFactorBody1.y * deltaLambda;
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index].z -= mContactPoints[contactPointIndex].i1TimesR1CrossN.z * mContactConstraints[c].angularLockAxisFactorBody1.z * deltaLambda;
+
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody2Index].x += mContactConstraints[c].massInverseBody2 * impulsePenetration.x * mContactConstraints[c].linearLockAxisFactorBody2.x;
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody2Index].y += mContactConstraints[c].massInverseBody2 * impulsePenetration.y * mContactConstraints[c].linearLockAxisFactorBody2.y;
+                    mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody2Index].z += mContactConstraints[c].massInverseBody2 * impulsePenetration.z * mContactConstraints[c].linearLockAxisFactorBody2.z;
+
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index].x += mContactPoints[contactPointIndex].i2TimesR2CrossN.x * mContactConstraints[c].angularLockAxisFactorBody2.x * deltaLambda;
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index].y += mContactPoints[contactPointIndex].i2TimesR2CrossN.y * mContactConstraints[c].angularLockAxisFactorBody2.y * deltaLambda;
+                    mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index].z += mContactPoints[contactPointIndex].i2TimesR2CrossN.z * mContactConstraints[c].angularLockAxisFactorBody2.z * deltaLambda;
+                }
+            }
+
+            contactPointIndex++;
+        }
+
+        ContactManifold* externalManifold = mContactConstraints[c].externalContactManifold;
+        if (externalManifold->hadRestingContact) {
+            const decimal deltaF1 = externalManifold->previousFrictionImpulse1 - mContactConstraints[c].friction1Impulse;
+            const decimal deltaF2 = externalManifold->previousFrictionImpulse2 - mContactConstraints[c].friction2Impulse;
+            const decimal deltaTwist = externalManifold->previousFrictionTwistImpulse - mContactConstraints[c].frictionTwistImpulse;
+
+            mContactConstraints[c].friction1Impulse = externalManifold->previousFrictionImpulse1;
+            mContactConstraints[c].friction2Impulse = externalManifold->previousFrictionImpulse2;
+            mContactConstraints[c].frictionTwistImpulse = externalManifold->previousFrictionTwistImpulse;
+
+            if (deltaF1 != decimal(0.0)) {
+                const Vector3 angularImpulseBody1(-mContactConstraints[c].r1CrossT1.x * deltaF1,
+                                                  -mContactConstraints[c].r1CrossT1.y * deltaF1,
+                                                  -mContactConstraints[c].r1CrossT1.z * deltaF1);
+                const Vector3 linearImpulseBody2(mContactConstraints[c].frictionVector1.x * deltaF1,
+                                                 mContactConstraints[c].frictionVector1.y * deltaF1,
+                                                 mContactConstraints[c].frictionVector1.z * deltaF1);
+                const Vector3 angularImpulseBody2(mContactConstraints[c].r2CrossT1.x * deltaF1,
+                                                  mContactConstraints[c].r2CrossT1.y * deltaF1,
+                                                  mContactConstraints[c].r2CrossT1.z * deltaF1);
+
+                mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody1Index] -= mContactConstraints[c].massInverseBody1 * linearImpulseBody2 * mContactConstraints[c].linearLockAxisFactorBody1;
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index] += mContactConstraints[c].angularLockAxisFactorBody1 * (mContactConstraints[c].inverseInertiaTensorBody1 * angularImpulseBody1);
+                mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody2Index] += mContactConstraints[c].massInverseBody2 * linearImpulseBody2 * mContactConstraints[c].linearLockAxisFactorBody2;
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index] += mContactConstraints[c].angularLockAxisFactorBody2 * (mContactConstraints[c].inverseInertiaTensorBody2 * angularImpulseBody2);
+            }
+
+            if (deltaF2 != decimal(0.0)) {
+                const Vector3 angularImpulseBody1(-mContactConstraints[c].r1CrossT2.x * deltaF2,
+                                                  -mContactConstraints[c].r1CrossT2.y * deltaF2,
+                                                  -mContactConstraints[c].r1CrossT2.z * deltaF2);
+                const Vector3 linearImpulseBody2(mContactConstraints[c].frictionVector2.x * deltaF2,
+                                                 mContactConstraints[c].frictionVector2.y * deltaF2,
+                                                 mContactConstraints[c].frictionVector2.z * deltaF2);
+                const Vector3 angularImpulseBody2(mContactConstraints[c].r2CrossT2.x * deltaF2,
+                                                  mContactConstraints[c].r2CrossT2.y * deltaF2,
+                                                  mContactConstraints[c].r2CrossT2.z * deltaF2);
+
+                mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody1Index] -= mContactConstraints[c].massInverseBody1 * linearImpulseBody2 * mContactConstraints[c].linearLockAxisFactorBody1;
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index] += mContactConstraints[c].angularLockAxisFactorBody1 * (mContactConstraints[c].inverseInertiaTensorBody1 * angularImpulseBody1);
+                mRigidBodyComponents.mConstrainedLinearVelocities[rigidBody2Index] += mContactConstraints[c].massInverseBody2 * linearImpulseBody2 * mContactConstraints[c].linearLockAxisFactorBody2;
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index] += mContactConstraints[c].angularLockAxisFactorBody2 * (mContactConstraints[c].inverseInertiaTensorBody2 * angularImpulseBody2);
+            }
+
+            if (deltaTwist != decimal(0.0)) {
+                const Vector3 angularImpulseBody2(mContactConstraints[c].normal.x * deltaTwist,
+                                                  mContactConstraints[c].normal.y * deltaTwist,
+                                                  mContactConstraints[c].normal.z * deltaTwist);
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody1Index] -= mContactConstraints[c].angularLockAxisFactorBody1 * (mContactConstraints[c].inverseInertiaTensorBody1 * angularImpulseBody2);
+                mRigidBodyComponents.mConstrainedAngularVelocities[rigidBody2Index] += mContactConstraints[c].angularLockAxisFactorBody2 * (mContactConstraints[c].inverseInertiaTensorBody2 * angularImpulseBody2);
+            }
         }
     }
 }

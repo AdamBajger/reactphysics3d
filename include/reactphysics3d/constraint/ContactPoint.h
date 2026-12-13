@@ -66,8 +66,11 @@ class ContactPoint {
         /// Cached penetration impulse
         decimal mPenetrationImpulse;
 
-        /// Restitution velocity bias computed on the first contact solve pass
-        decimal mRestitutionBias;
+        /// Penetration impulse cached from the previous step (before the first pass)
+        decimal mPreviousPenetrationImpulse;
+
+        /// True if this contact point was already resting at the start of the first pass
+        bool mWasRestingContact;
 
         /// True if the contact point is obsolete
         bool mIsObsolete;
@@ -92,11 +95,17 @@ class ContactPoint {
         /// Set the cached penetration impulse
         void setPenetrationImpulse(decimal impulse);
 
-        /// Return the cached restitution bias
-        decimal getRestitutionBias() const;
+        /// Return the penetration impulse cached before the first pass
+        decimal getPreviousPenetrationImpulse() const;
 
-        /// Set the cached restitution bias
-        void setRestitutionBias(decimal bias);
+        /// Set the penetration impulse cached before the first pass
+        void setPreviousPenetrationImpulse(decimal impulse);
+
+        /// Return true if this contact was resting at the start of the first pass
+        bool getWasRestingContact() const;
+
+        /// Set whether this contact was resting at the start of the first pass
+        void setWasRestingContact(bool wasResting);
 
 
         /// Set the mIsRestingContact variable
@@ -195,14 +204,6 @@ RP3D_FORCE_INLINE void ContactPoint::setPenetrationImpulse(decimal impulse) {
     mPenetrationImpulse = impulse;
 }
 
-RP3D_FORCE_INLINE decimal ContactPoint::getRestitutionBias() const {
-    return mRestitutionBias;
-}
-
-RP3D_FORCE_INLINE void ContactPoint::setRestitutionBias(decimal bias) {
-    mRestitutionBias = bias;
-}
-
 // Return true if the contact is a resting contact
 /**
  * @return True if it is a resting contact
@@ -217,6 +218,22 @@ RP3D_FORCE_INLINE bool ContactPoint::getIsRestingContact() const {
  */
 RP3D_FORCE_INLINE void ContactPoint::setIsRestingContact(bool isRestingContact) {
     mIsRestingContact = isRestingContact;
+}
+
+RP3D_FORCE_INLINE decimal ContactPoint::getPreviousPenetrationImpulse() const {
+    return mPreviousPenetrationImpulse;
+}
+
+RP3D_FORCE_INLINE void ContactPoint::setPreviousPenetrationImpulse(decimal impulse) {
+    mPreviousPenetrationImpulse = impulse;
+}
+
+RP3D_FORCE_INLINE bool ContactPoint::getWasRestingContact() const {
+    return mWasRestingContact;
+}
+
+RP3D_FORCE_INLINE void ContactPoint::setWasRestingContact(bool wasResting) {
+    mWasRestingContact = wasResting;
 }
 
 // Return the penetration depth of the contact

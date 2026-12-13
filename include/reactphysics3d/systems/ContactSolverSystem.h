@@ -357,6 +357,9 @@ class ContactSolverSystem {
         /// Warm start the solver.
         void warmStart();
 
+        /// Restore previous-step warm-start impulses for resting contacts on the second pass.
+        void restoreWarmStart();
+
    public:
 
         // -------------------- Methods -------------------- //

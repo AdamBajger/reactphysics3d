@@ -76,7 +76,8 @@ PhysicsWorld::PhysicsWorld(MemoryManager& memoryManager, PhysicsCommon& physicsC
                 mNbPositionSolverIterations(mConfig.defaultPositionSolverNbIterations), 
                 mIsSleepingEnabled(mConfig.isSleepingEnabled), mRigidBodies(mMemoryManager.getPoolAllocator()),
                 mSleepLinearVelocity(mConfig.defaultSleepLinearVelocity),
-                mSleepAngularVelocity(mConfig.defaultSleepAngularVelocity), mTimeBeforeSleep(mConfig.defaultTimeBeforeSleep) {
+                mSleepAngularVelocity(mConfig.defaultSleepAngularVelocity), mTimeBeforeSleep(mConfig.defaultTimeBeforeSleep),
+                mFirstHalfBodyVelocities(mMemoryManager.getHeapAllocator()) {
 
     // Automatically generate a name for the world
     if (mName == "") {
@@ -279,15 +280,30 @@ void PhysicsWorld::updateFirstHalf(decimal timeStep) {
     // Integrate the velocities
     mDynamicsSystem.integrateRigidBodiesVelocities(timeStep);
 
+    // Record pre-contact velocities so updateSecondHalf(..., resolveContacts=true) can
+    // compute exact pre-contact velocities with coupling impulses included (v0 + dv_coupling).
+    mFirstHalfBodyVelocities.clear();
+    const uint32 nbRigidBodyComponents = mRigidBodyComponents.getNbEnabledComponents();
+    for (uint32 i = 0; i < nbRigidBodyComponents; i++) {
+        mFirstHalfBodyVelocities.add(FirstHalfBodyVelocities{
+                mRigidBodyComponents.mBodiesEntities[i],
+                mRigidBodyComponents.mLinearVelocities[i],
+                mRigidBodyComponents.mAngularVelocities[i],
+                Vector3::zero(),
+                Vector3::zero()
+        });
+    }
+
     // Solve the contacts and constraints
     solveContactsAndConstraints(timeStep);
 
     // Publish contact-solved velocities so external coupling callers running
     // between the two halves read post-contact velocities and apply impulses on top of them.
-    const uint32 nbRigidBodyComponents = mRigidBodyComponents.getNbEnabledComponents();
     for (uint32 i = 0; i < nbRigidBodyComponents; i++) {
         mRigidBodyComponents.mLinearVelocities[i] = mRigidBodyComponents.mConstrainedLinearVelocities[i];
         mRigidBodyComponents.mAngularVelocities[i] = mRigidBodyComponents.mConstrainedAngularVelocities[i];
+        mFirstHalfBodyVelocities[i].publishedLinearVelocity = mRigidBodyComponents.mConstrainedLinearVelocities[i];
+        mFirstHalfBodyVelocities[i].publishedAngularVelocity = mRigidBodyComponents.mConstrainedAngularVelocities[i];
     }
 }
 
@@ -304,9 +320,30 @@ void PhysicsWorld::updateSecondHalf(decimal timeStep, bool resolveContacts) {
             mRigidBodyComponents.mConstrainedLinearVelocities[i] = mRigidBodyComponents.mLinearVelocities[i];
             mRigidBodyComponents.mConstrainedAngularVelocities[i] = mRigidBodyComponents.mAngularVelocities[i];
         }
+
+        // Put v0 + dv_coupling into mLinearVelocities/mAngularVelocities so the contact solver's
+        // restitution bias sees both the pre-step velocity and any coupling impulse applied between halves,
+        // while mConstrained* keeps v1 + dv_coupling to continue from the first pass.
+        for (uint32 i = 0; i < mFirstHalfBodyVelocities.size(); i++) {
+            const FirstHalfBodyVelocities& saved = mFirstHalfBodyVelocities[i];
+            if (!mRigidBodyComponents.hasComponent(saved.entity)) {
+                continue;
+            }
+            const uint32 idx = mRigidBodyComponents.getEntityIndex(saved.entity);
+            if (idx >= nbRigidBodyComponents) {
+                continue;
+            }
+            const Vector3 deltaLinear = mRigidBodyComponents.mLinearVelocities[idx] - saved.publishedLinearVelocity;
+            const Vector3 deltaAngular = mRigidBodyComponents.mAngularVelocities[idx] - saved.publishedAngularVelocity;
+            mRigidBodyComponents.mLinearVelocities[idx] = saved.initialLinearVelocity + deltaLinear;
+            mRigidBodyComponents.mAngularVelocities[idx] = saved.initialAngularVelocity + deltaAngular;
+        }
+
         updateBodiesInverseWorldInertiaTensors();
         solveContactsAndConstraints(timeStep, true);
     }
+
+    mFirstHalfBodyVelocities.clear();
 
     // Integrate the position and orientation of each body
     mDynamicsSystem.integrateRigidBodiesPositions(timeStep, mContactSolverSystem.isSplitImpulseActive());

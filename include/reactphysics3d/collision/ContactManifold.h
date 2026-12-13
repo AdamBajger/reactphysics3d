@@ -95,6 +95,12 @@ class ContactManifold {
         /// Twist friction constraint accumulated impulse
         decimal frictionTwistImpulse;
 
+        /// Friction impulses from the previous step projected into the first pass's friction basis
+        decimal previousFrictionImpulse1;
+        decimal previousFrictionImpulse2;
+        decimal previousFrictionTwistImpulse;
+        bool hadRestingContact;
+
         /// True if the contact manifold has already been added into an island
         bool isAlreadyInIsland;
 
