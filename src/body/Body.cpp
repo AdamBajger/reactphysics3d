@@ -518,3 +518,8 @@ void Body::setIsDebugEnabled(bool enabled) {
 bool Body::isDebugEnabled() const {
     return mIsDebugEnabled;
 }
+
+// Return true if this body is in active non-trigger contact with another body in the current step
+bool Body::isInContactWith(const Body* other) const {
+    return mWorld.areBodiesInContact(this, other);
+}

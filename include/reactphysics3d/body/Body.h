@@ -108,6 +108,9 @@ class Body {
         /// Return true if the body is active
         bool isActive() const;
 
+        /// Return true if this body is in active non-trigger contact with another body in the current step
+        bool isInContactWith(const Body* other) const;
+
         /// Return a pointer to the user data attached to this body
         void* getUserData() const;
 

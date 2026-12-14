@@ -219,6 +219,30 @@ bool PhysicsWorld::testOverlap(Body* body1, Body* body2) {
     return mCollisionDetection.testOverlap(body1, body2);
 }
 
+bool PhysicsWorld::areBodiesInContact(const Body* body1, const Body* body2) const {
+    if (body1 == nullptr || body2 == nullptr || body1 == body2) {
+        return false;
+    }
+    const Entity e1 = body1->getEntity();
+    const Entity e2 = body2->getEntity();
+    const Array<ContactPair>* pairs = mCollisionDetection.mCurrentContactPairs;
+    if (pairs == nullptr) {
+        return false;
+    }
+    const uint32 count = static_cast<uint32>(pairs->size());
+    for (uint32 i = 0; i < count; ++i) {
+        const ContactPair& pair = (*pairs)[i];
+        if (pair.isTrigger || pair.nbToTalContactPoints == 0) {
+            continue;
+        }
+        if ((pair.body1Entity == e1 && pair.body2Entity == e2)
+            || (pair.body1Entity == e2 && pair.body2Entity == e1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Return the current world-space AABB of given collider
 /**
  * @param collider Pointer to a collider

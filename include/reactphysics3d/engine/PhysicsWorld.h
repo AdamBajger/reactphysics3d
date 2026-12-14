@@ -329,6 +329,9 @@ class PhysicsWorld {
         /// Return true if two bodies overlap (collide)
         bool testOverlap(Body* body1, Body* body2);
 
+        /// Return true if two bodies have an active non-trigger contact in the current step's narrow phase
+        bool areBodiesInContact(const Body* body1, const Body* body2) const;
+
         /// Report all the bodies that overlap (collide) with the body in parameter
         void testOverlap(Body* body, OverlapCallback& overlapCallback);
 
