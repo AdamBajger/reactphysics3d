@@ -42,13 +42,12 @@ using namespace std;
 // Constants initialization
 const decimal ContactSolverSystem::BETA = decimal(0.2);
 const decimal ContactSolverSystem::BETA_SPLIT_IMPULSE = decimal(0.2);
-const decimal ContactSolverSystem::SLOP = decimal(0.01);
 
 // Constructor
 ContactSolverSystem::ContactSolverSystem(MemoryManager& memoryManager, PhysicsWorld& world, Islands& islands,
                                          BodyComponents& bodyComponents, RigidBodyComponents& rigidBodyComponents,
                                          ColliderComponents& colliderComponents, decimal& restitutionVelocityThreshold)
-              :mMemoryManager(memoryManager), mWorld(world), mTimeStep(-1), mRestitutionVelocityThreshold(restitutionVelocityThreshold),
+              :mMemoryManager(memoryManager), mWorld(world), mTimeStep(-1), mRestingDepth(0), mRestitutionVelocityThreshold(restitutionVelocityThreshold),
                mContactConstraints(nullptr), mContactPoints(nullptr),
                mNbContactPoints(0), mNbContactManifolds(0),
                mIslands(islands), mAllContactManifolds(nullptr), mAllContactPoints(nullptr),
@@ -71,6 +70,7 @@ void ContactSolverSystem::init(Array<ContactManifold>* contactManifolds, Array<C
     RP3D_PROFILE("ContactSolver::init()", mProfiler);
 
     mTimeStep = timeStep;
+    mRestingDepth = mWorld.getGravity().length() * timeStep * timeStep;
 
     const uint32 nbContactManifolds = static_cast<uint32>(mAllContactManifolds->size());
     const uint32 nbContactPoints = static_cast<uint32>(mAllContactPoints->size());
@@ -649,8 +649,8 @@ void ContactSolverSystem::solve(bool solveSplitImpulses) {
 
             // Compute the bias "b" of the constraint
             decimal biasPenetrationDepth = 0.0;
-            if (mContactPoints[contactPointIndex].penetrationDepth > SLOP) {
-                biasPenetrationDepth = -(beta/mTimeStep) * std::max(0.0f, float(mContactPoints[contactPointIndex].penetrationDepth - SLOP));
+            if (mContactPoints[contactPointIndex].penetrationDepth > mRestingDepth) {
+                biasPenetrationDepth = -(beta/mTimeStep) * std::max(0.0f, float(mContactPoints[contactPointIndex].penetrationDepth - mRestingDepth));
             }
             decimal b = biasPenetrationDepth + mContactPoints[contactPointIndex].restitutionBias;
 

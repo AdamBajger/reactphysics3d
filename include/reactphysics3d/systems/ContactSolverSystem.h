@@ -283,9 +283,6 @@ class ContactSolverSystem {
         /// Beta value for the penetration depth position correction with split impulses
         static const decimal BETA_SPLIT_IMPULSE;
 
-        /// Slop distance (allowed penetration distance between bodies)
-        static const decimal SLOP;
-
         // -------------------- Attributes -------------------- //
 
         /// Memory manager
@@ -296,6 +293,10 @@ class ContactSolverSystem {
 
         /// Current time step
         decimal mTimeStep;
+
+        /// Penetration depth a contact is left at: how far gravity moves a body in one time step.
+        /// Pushed out any further, a resting contact is lost and found again at that depth.
+        decimal mRestingDepth;
 
         /// Reference to the velocity threshold for contact velocity restitution
         decimal& mRestitutionVelocityThreshold;
