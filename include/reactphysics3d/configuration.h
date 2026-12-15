@@ -142,8 +142,9 @@ constexpr uint8 NB_MAX_POTENTIAL_CONTACT_MANIFOLDS = 64;
 /// Maximum number of contact points in potential contact manifold
 constexpr uint8 NB_MAX_CONTACT_POINTS_IN_POTENTIAL_MANIFOLD = 255;
 
-/// Distance threshold to consider that two contact points in a manifold are the same
-constexpr decimal SAME_CONTACT_POINT_DISTANCE_THRESHOLD = decimal(0.01);
+/// Two contact points in a manifold are the same when nearer than this part of the size
+/// of the smaller of the two shapes in contact
+constexpr decimal SAME_CONTACT_POINT_RELATIVE_DISTANCE = decimal(0.01);
 
 /// Global alignment (in bytes) that all allocators must enforce
 constexpr uint8 GLOBAL_ALIGNMENT = 16;

@@ -304,7 +304,8 @@ class CollisionDetectionSystem {
         void removeItemAtInArray(uint array[], uint8 index, uint8& arraySize) const;
 
         /// Remove the duplicated contact points in a given contact manifold
-        void removeDuplicatedContactPointsInManifold(ContactManifoldInfo& manifold, const Array<ContactPointInfo>& potentialContactPoints) const;
+        void removeDuplicatedContactPointsInManifold(ContactManifoldInfo& manifold, const Array<ContactPointInfo>& potentialContactPoints,
+                                                     decimal sameContactPointDistance) const;
 
     public :
 

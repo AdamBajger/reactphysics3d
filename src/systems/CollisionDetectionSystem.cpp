@@ -1452,7 +1452,11 @@ void CollisionDetectionSystem::reducePotentialContactManifolds(Array<ContactPair
             assert(manifold.nbPotentialContactPoints <= MAX_CONTACT_POINTS_IN_MANIFOLD);
 
             // Remove the duplicated contact points in the manifold (if any)
-            removeDuplicatedContactPointsInManifold(manifold, potentialContactPoints);
+            const decimal smallerShapeSize = std::min(
+                    mCollidersComponents.getCollisionShape(pairContact.collider1Entity)->getLocalBounds().getExtent().getMaxValue(),
+                    mCollidersComponents.getCollisionShape(pairContact.collider2Entity)->getLocalBounds().getExtent().getMaxValue());
+            removeDuplicatedContactPointsInManifold(manifold, potentialContactPoints,
+                                                    SAME_CONTACT_POINT_RELATIVE_DISTANCE * smallerShapeSize);
         }
     }
 }
@@ -1671,13 +1675,14 @@ void CollisionDetectionSystem::removeItemAtInArray(uint array[], uint8 index, ui
 
 // Remove the duplicated contact points in a given contact manifold
 void CollisionDetectionSystem::removeDuplicatedContactPointsInManifold(ContactManifoldInfo& manifold,
-                                                                       const Array<ContactPointInfo>& potentialContactPoints) const {
+                                                                       const Array<ContactPointInfo>& potentialContactPoints,
+                                                                       decimal sameContactPointDistance) const {
 
     RP3D_PROFILE("CollisionDetectionSystem::removeDuplicatedContactPointsInManifold()", mProfiler);
 
     assert(manifold.nbPotentialContactPoints > 0);
 
-    const decimal distThresholdSqr = SAME_CONTACT_POINT_DISTANCE_THRESHOLD * SAME_CONTACT_POINT_DISTANCE_THRESHOLD;
+    const decimal distThresholdSqr = sameContactPointDistance * sameContactPointDistance;
 
     // For each contact point of the manifold
     for (uint32 i=0; i < manifold.nbPotentialContactPoints; i++) {
