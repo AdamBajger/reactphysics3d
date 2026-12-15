@@ -91,6 +91,9 @@ void VoronoiSimplex::reduceSimplex(int bitsUsedPoints) {
 // Return true if the point is in the simplex
 bool VoronoiSimplex::isPointInSimplex(const Vector3& point) const {
 
+    // Close is measured against the size of the simplex, not against a fixed length
+    const decimal sizeSquare = std::max(getMaxLengthSquareOfAPoint(), point.lengthSquare());
+
     // For each four possible points in the simplex
     for (int i=0; i<mNbPoints; i++) {
 
@@ -98,7 +101,7 @@ bool VoronoiSimplex::isPointInSimplex(const Vector3& point) const {
         decimal distanceSquare = (mPoints[i] - point).lengthSquare();
 
         // If the point is very close
-        if (distanceSquare <= epsilon) {
+        if (distanceSquare <= epsilon * sizeSquare) {
             return true;
         }
     }
@@ -127,19 +130,23 @@ bool VoronoiSimplex::isAffinelyDependent() const {
 
     assert(mNbPoints >= 0 && mNbPoints <= 4);
 
+    // A length, an area and a volume are each measured against the size of the
+    // simplex raised to the same power, not against a fixed number of metres
+    const decimal sizeSquare = getMaxLengthSquareOfAPoint();
+
     switch(mNbPoints) {
         case 0: return false;
         case 1: return false;
 
         // Two points are independent if there distance is larger than zero
-        case 2: return (mPoints[1] - mPoints[0]).lengthSquare() <= epsilon;
+        case 2: return (mPoints[1] - mPoints[0]).lengthSquare() <= epsilon * sizeSquare;
 
         // Three points are independent if the triangle area is larger than zero
-        case 3: return (mPoints[1] - mPoints[0]).cross(mPoints[2] - mPoints[0]).lengthSquare() <= epsilon;
+        case 3: return (mPoints[1] - mPoints[0]).cross(mPoints[2] - mPoints[0]).lengthSquare() <= epsilon * sizeSquare * sizeSquare;
 
         // Four points are independent if the tetrahedron volume is larger than zero
         // Test in three different ways (for more robustness)
-        case 4: return std::abs((mPoints[1] - mPoints[0]).dot((mPoints[2] - mPoints[0]).cross(mPoints[3] - mPoints[0]))) <= epsilon;
+        case 4: return std::abs((mPoints[1] - mPoints[0]).dot((mPoints[2] - mPoints[0]).cross(mPoints[3] - mPoints[0]))) <= epsilon * sizeSquare * std::sqrt(sizeSquare);
     }
 
     return false;
@@ -602,7 +609,8 @@ int VoronoiSimplex::testOriginOutsideOfPlane(const Vector3& a, const Vector3& b,
     // This should never happen because after a point is added into the simplex, the user
     // of this class must check that the simplex is not affinely dependent using the
     // isAffinelyDependent() method
-    if(signd * signd < epsilon * epsilon) {
+    const decimal sizeSquare = getMaxLengthSquareOfAPoint();
+    if(signd * signd < epsilon * epsilon * sizeSquare * sizeSquare * sizeSquare) {
         return -1;
     }
 
