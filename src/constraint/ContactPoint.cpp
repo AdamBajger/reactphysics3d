@@ -37,7 +37,7 @@ ContactPoint::ContactPoint(const ContactPointInfo* contactInfo, decimal persiste
                mLocalPointOnShape1(contactInfo->localPoint1),
                mLocalPointOnShape2(contactInfo->localPoint2),
                mIsRestingContact(false), mPenetrationImpulse(0),
-               mPreviousPenetrationImpulse(0), mWasRestingContact(false), mIsObsolete(false),
+               mPreviousPenetrationImpulse(0), mWasRestingContact(false), mRestitutionBias(0), mIsObsolete(false),
                mNext(nullptr), mPrevious(nullptr),
                mPersistentContactDistanceThreshold(persistentContactDistanceThreshold) {
 
@@ -54,7 +54,7 @@ ContactPoint::ContactPoint(const ContactPointInfo& contactInfo, decimal persiste
                mLocalPointOnShape1(contactInfo.localPoint1),
                mLocalPointOnShape2(contactInfo.localPoint2),
                mIsRestingContact(false), mPenetrationImpulse(0),
-               mPreviousPenetrationImpulse(0), mWasRestingContact(false), mIsObsolete(false),
+               mPreviousPenetrationImpulse(0), mWasRestingContact(false), mRestitutionBias(0), mIsObsolete(false),
                mNext(nullptr), mPrevious(nullptr),
                mPersistentContactDistanceThreshold(persistentContactDistanceThreshold) {
 

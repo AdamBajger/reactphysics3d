@@ -214,15 +214,6 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex, bool isSecondP
             mContactConstraints[mNbContactManifolds].frictionPointBody2.y += p2.y;
             mContactConstraints[mNbContactManifolds].frictionPointBody2.z += p2.z;
 
-            // Compute the velocity difference
-            // deltaV = v2 + w2.cross(mContactPoints[mNbContactPoints].r2) - v1 - w1.cross(mContactPoints[mNbContactPoints].r1);
-            Vector3 deltaV(v2.x + w2.y * mContactPoints[mNbContactPoints].r2.z - w2.z * mContactPoints[mNbContactPoints].r2.y
-                           - v1.x - w1.y * mContactPoints[mNbContactPoints].r1.z + w1.z * mContactPoints[mNbContactPoints].r1.y,
-                           v2.y + w2.z * mContactPoints[mNbContactPoints].r2.x - w2.x * mContactPoints[mNbContactPoints].r2.z
-                           - v1.y - w1.z * mContactPoints[mNbContactPoints].r1.x + w1.x * mContactPoints[mNbContactPoints].r1.z,
-                           v2.z + w2.x * mContactPoints[mNbContactPoints].r2.y - w2.y * mContactPoints[mNbContactPoints].r2.x
-                           - v1.z - w1.x * mContactPoints[mNbContactPoints].r1.y + w1.y * mContactPoints[mNbContactPoints].r1.x);
-
             // r1CrossN = mContactPoints[mNbContactPoints].r1.cross(mContactPoints[mNbContactPoints].normal);
             Vector3 r1CrossN(mContactPoints[mNbContactPoints].r1.y * mContactPoints[mNbContactPoints].normal.z -
                              mContactPoints[mNbContactPoints].r1.z * mContactPoints[mNbContactPoints].normal.y,
@@ -249,16 +240,31 @@ void ContactSolverSystem::initializeForIsland(uint32 islandIndex, bool isSecondP
 
             // Compute the restitution velocity bias "b". We compute this here instead
             // of inside the solve() method because we need to use the velocity difference
-            // at the beginning of the contact (on the second pass, mLinear/AngularVelocities
-            // holds v0 + dv_coupling so coupling-driven impacts get exact restitution once).
-            mContactPoints[mNbContactPoints].restitutionBias = 0.0;
-            // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
-            decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
-                                 deltaV.y * mContactPoints[mNbContactPoints].normal.y +
-                                 deltaV.z * mContactPoints[mNbContactPoints].normal.z;
-            const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
-            if (deltaVDotN < -mRestitutionVelocityThreshold) {
-                mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
+            // at the beginning of the contact. The second pass keeps the first pass's: what
+            // changed velocities in between acted over the step, as gravity did, and is no
+            // part of the approach a bounce returns.
+            if (isSecondPass) {
+                mContactPoints[mNbContactPoints].restitutionBias = externalContact.getRestitutionBias();
+            }
+            else {
+                // Compute the velocity difference
+                // deltaV = v2 + w2.cross(mContactPoints[mNbContactPoints].r2) - v1 - w1.cross(mContactPoints[mNbContactPoints].r1);
+                Vector3 deltaV(v2.x + w2.y * mContactPoints[mNbContactPoints].r2.z - w2.z * mContactPoints[mNbContactPoints].r2.y
+                               - v1.x - w1.y * mContactPoints[mNbContactPoints].r1.z + w1.z * mContactPoints[mNbContactPoints].r1.y,
+                               v2.y + w2.z * mContactPoints[mNbContactPoints].r2.x - w2.x * mContactPoints[mNbContactPoints].r2.z
+                               - v1.y - w1.z * mContactPoints[mNbContactPoints].r1.x + w1.x * mContactPoints[mNbContactPoints].r1.z,
+                               v2.z + w2.x * mContactPoints[mNbContactPoints].r2.y - w2.y * mContactPoints[mNbContactPoints].r2.x
+                               - v1.z - w1.x * mContactPoints[mNbContactPoints].r1.y + w1.y * mContactPoints[mNbContactPoints].r1.x);
+                mContactPoints[mNbContactPoints].restitutionBias = 0.0;
+                // deltaVDotN = deltaV.dot(mContactPoints[mNbContactPoints].normal);
+                decimal deltaVDotN = deltaV.x * mContactPoints[mNbContactPoints].normal.x +
+                                     deltaV.y * mContactPoints[mNbContactPoints].normal.y +
+                                     deltaV.z * mContactPoints[mNbContactPoints].normal.z;
+                const decimal restitutionFactor = computeMixedRestitutionFactor(mColliderComponents.mMaterials[collider1Index], mColliderComponents.mMaterials[collider2Index]);
+                if (deltaVDotN < -mRestitutionVelocityThreshold) {
+                    mContactPoints[mNbContactPoints].restitutionBias = restitutionFactor * deltaVDotN;
+                }
+                externalContact.setRestitutionBias(mContactPoints[mNbContactPoints].restitutionBias);
             }
 
             mContactConstraints[mNbContactManifolds].normal.x += mContactPoints[mNbContactPoints].normal.x;

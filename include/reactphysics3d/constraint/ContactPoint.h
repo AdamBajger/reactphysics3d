@@ -72,6 +72,9 @@ class ContactPoint {
         /// True if this contact point was already resting at the start of the first pass
         bool mWasRestingContact;
 
+        /// Restitution velocity bias, from the approach at the start of the step
+        decimal mRestitutionBias;
+
         /// True if the contact point is obsolete
         bool mIsObsolete;
 
@@ -106,6 +109,12 @@ class ContactPoint {
 
         /// Set whether this contact was resting at the start of the first pass
         void setWasRestingContact(bool wasResting);
+
+        /// Return the restitution bias computed on the first pass
+        decimal getRestitutionBias() const;
+
+        /// Set the restitution bias computed on the first pass
+        void setRestitutionBias(decimal bias);
 
 
         /// Set the mIsRestingContact variable
@@ -234,6 +243,14 @@ RP3D_FORCE_INLINE bool ContactPoint::getWasRestingContact() const {
 
 RP3D_FORCE_INLINE void ContactPoint::setWasRestingContact(bool wasResting) {
     mWasRestingContact = wasResting;
+}
+
+RP3D_FORCE_INLINE decimal ContactPoint::getRestitutionBias() const {
+    return mRestitutionBias;
+}
+
+RP3D_FORCE_INLINE void ContactPoint::setRestitutionBias(decimal bias) {
+    mRestitutionBias = bias;
 }
 
 // Return the penetration depth of the contact
