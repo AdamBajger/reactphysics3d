@@ -31,15 +31,14 @@ using namespace reactphysics3d;
 using namespace std;
 
 // Constructor
-ContactPoint::ContactPoint(const ContactPointInfo* contactInfo, decimal persistentContactDistanceThreshold)
+ContactPoint::ContactPoint(const ContactPointInfo* contactInfo)
              : mNormal(contactInfo->normal),
                mPenetrationDepth(contactInfo->penetrationDepth),
                mLocalPointOnShape1(contactInfo->localPoint1),
                mLocalPointOnShape2(contactInfo->localPoint2),
                mIsRestingContact(false), mPenetrationImpulse(0),
                mPreviousPenetrationImpulse(0), mWasRestingContact(false), mRestitutionBias(0), mIsObsolete(false),
-               mNext(nullptr), mPrevious(nullptr),
-               mPersistentContactDistanceThreshold(persistentContactDistanceThreshold) {
+               mNext(nullptr), mPrevious(nullptr) {
 
     assert(mPenetrationDepth > decimal(0.0));
     assert(mNormal.lengthSquare() > decimal(0.8));
@@ -48,33 +47,17 @@ ContactPoint::ContactPoint(const ContactPointInfo* contactInfo, decimal persiste
 }
 
 // Constructor
-ContactPoint::ContactPoint(const ContactPointInfo& contactInfo, decimal persistentContactDistanceThreshold)
+ContactPoint::ContactPoint(const ContactPointInfo& contactInfo)
              : mNormal(contactInfo.normal),
                mPenetrationDepth(contactInfo.penetrationDepth),
                mLocalPointOnShape1(contactInfo.localPoint1),
                mLocalPointOnShape2(contactInfo.localPoint2),
                mIsRestingContact(false), mPenetrationImpulse(0),
                mPreviousPenetrationImpulse(0), mWasRestingContact(false), mRestitutionBias(0), mIsObsolete(false),
-               mNext(nullptr), mPrevious(nullptr),
-               mPersistentContactDistanceThreshold(persistentContactDistanceThreshold) {
+               mNext(nullptr), mPrevious(nullptr) {
 
     assert(mPenetrationDepth > decimal(0.0));
     assert(mNormal.lengthSquare() > decimal(0.8));
-
-    mIsObsolete = false;
-}
-
-// Update the contact point with a new one that is similar (very close)
-/// The idea is to keep the cache impulse (for warm starting the contact solver)
-void ContactPoint::update(const ContactPointInfo* contactInfo) {
-
-    assert(isSimilarWithContactPoint(contactInfo));
-    assert(contactInfo->penetrationDepth > decimal(0.0));
-
-    mNormal = contactInfo->normal;
-    mPenetrationDepth = contactInfo->penetrationDepth;
-    mLocalPointOnShape1 = contactInfo->localPoint1;
-    mLocalPointOnShape2 = contactInfo->localPoint2;
 
     mIsObsolete = false;
 }

@@ -946,7 +946,7 @@ void CollisionDetectionSystem::createContacts() {
                 ContactPointInfo& potentialContactPoint = mPotentialContactPoints[potentialManifold.potentialContactPointsIndices[c]];
 
                 // Create and add the contact point
-                mCurrentContactPoints->emplace(potentialContactPoint, mWorld->mConfig.persistentContactDistanceThreshold);
+                mCurrentContactPoints->emplace(potentialContactPoint);
             }
         }
     }
@@ -1056,7 +1056,7 @@ void CollisionDetectionSystem::createSnapshotContacts(Array<ContactPair>& contac
                 ContactPointInfo& potentialContactPoint = potentialContactPoints[potentialManifold.potentialContactPointsIndices[c]];
 
                 // Create a new contact point
-                ContactPoint contactPoint(potentialContactPoint, mWorld->mConfig.persistentContactDistanceThreshold);
+                ContactPoint contactPoint(potentialContactPoint);
 
                 // Add the contact point
                 contactPoints.add(contactPoint);
@@ -1067,8 +1067,6 @@ void CollisionDetectionSystem::createSnapshotContacts(Array<ContactPair>& contac
 
 // Initialize the current contacts with the contacts from the previous frame (for warmstarting)
 void CollisionDetectionSystem::initContactsWithPreviousOnes() {
-
-    const decimal persistentContactDistThresholdSqr = mWorld->mConfig.persistentContactDistanceThreshold * mWorld->mConfig.persistentContactDistanceThreshold;
 
     // For each contact pair of the current frame
     const uint32 nbCurrentContactPairs = static_cast<uint32>(mCurrentContactPairs->size());
@@ -1127,6 +1125,7 @@ void CollisionDetectionSystem::initContactsWithPreviousOnes() {
 
             const uint32 contactPointsIndex = currentContactPair.contactPointsIndex;
             const uint32 nbTotalContactPoints = currentContactPair.nbToTalContactPoints;
+            const decimal persistentContactDistance = mWorld->mConfig.persistentContactRelativeDistance * computeSmallerShapeSize(currentContactPair);
 
             // For each current contact point of the current contact pair
             for (uint32 c=contactPointsIndex; c < contactPointsIndex + nbTotalContactPoints; c++) {
@@ -1145,7 +1144,7 @@ void CollisionDetectionSystem::initContactsWithPreviousOnes() {
 
                     // If the previous contact point is very close to th current one
                     const decimal distSquare = (currentContactPointLocalShape1 - previousContactPoint.getLocalPointOnShape1()).lengthSquare();
-                    if (distSquare <= persistentContactDistThresholdSqr) {
+                    if (distSquare <= persistentContactDistance * persistentContactDistance) {
 
                         // Transfer data from the previous contact point to the current one
                         currentContactPoint.setPenetrationImpulse(previousContactPoint.getPenetrationImpulse());
@@ -1452,11 +1451,8 @@ void CollisionDetectionSystem::reducePotentialContactManifolds(Array<ContactPair
             assert(manifold.nbPotentialContactPoints <= MAX_CONTACT_POINTS_IN_MANIFOLD);
 
             // Remove the duplicated contact points in the manifold (if any)
-            const decimal smallerShapeSize = std::min(
-                    mCollidersComponents.getCollisionShape(pairContact.collider1Entity)->getLocalBounds().getExtent().getMaxValue(),
-                    mCollidersComponents.getCollisionShape(pairContact.collider2Entity)->getLocalBounds().getExtent().getMaxValue());
             removeDuplicatedContactPointsInManifold(manifold, potentialContactPoints,
-                                                    SAME_CONTACT_POINT_RELATIVE_DISTANCE * smallerShapeSize);
+                                                    SAME_CONTACT_POINT_RELATIVE_DISTANCE * computeSmallerShapeSize(pairContact));
         }
     }
 }
@@ -1671,6 +1667,12 @@ void CollisionDetectionSystem::removeItemAtInArray(uint array[], uint8 index, ui
     assert(arraySize > 0);
     array[index] = array[arraySize - 1];
     arraySize--;
+}
+
+// Return the size of the smaller of the two shapes of a contact pair
+decimal CollisionDetectionSystem::computeSmallerShapeSize(const ContactPair& contactPair) const {
+    return std::min(mCollidersComponents.getCollisionShape(contactPair.collider1Entity)->getLocalBounds().getExtent().getMaxValue(),
+                    mCollidersComponents.getCollisionShape(contactPair.collider2Entity)->getLocalBounds().getExtent().getMaxValue());
 }
 
 // Remove the duplicated contact points in a given contact manifold

@@ -82,8 +82,9 @@ class PhysicsWorld {
             /// Gravity force vector of the world (in Newtons)
             Vector3 gravity;
 
-            /// Distance threshold for two contact points for a valid persistent contact (in meters)
-            decimal persistentContactDistanceThreshold;
+            /// A contact point is one of the step before when nearer to it than this part of the
+            /// size of the smaller of the two shapes in contact
+            decimal persistentContactRelativeDistance;
 
             /// Default friction coefficient for a rigid body
             decimal defaultFrictionCoefficient;
@@ -123,7 +124,7 @@ class PhysicsWorld {
 
                 worldName = "";
                 gravity = Vector3(0, decimal(-9.81), 0);
-                persistentContactDistanceThreshold = decimal(0.03);
+                persistentContactRelativeDistance = decimal(0.03);
                 defaultFrictionCoefficient = decimal(0.3);
                 defaultBounciness = decimal(0.5);
                 restitutionVelocityThreshold = decimal(0.5);
@@ -145,7 +146,7 @@ class PhysicsWorld {
 
                 ss << "worldName=" << worldName << std::endl;
                 ss << "gravity=" << gravity.to_string() << std::endl;
-                ss << "persistentContactDistanceThreshold=" << persistentContactDistanceThreshold << std::endl;
+                ss << "persistentContactRelativeDistance=" << persistentContactRelativeDistance << std::endl;
                 ss << "defaultFrictionCoefficient=" << defaultFrictionCoefficient << std::endl;
                 ss << "defaultBounciness=" << defaultBounciness << std::endl;
                 ss << "restitutionVelocityThreshold=" << restitutionVelocityThreshold << std::endl;

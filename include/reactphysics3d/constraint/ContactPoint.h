@@ -84,16 +84,7 @@ class ContactPoint {
         /// Pointer to the previous contact point in the double linked-list
         ContactPoint* mPrevious;
 
-        /// Persistent contact distance threshold;
-        decimal mPersistentContactDistanceThreshold;
-
         // -------------------- Methods -------------------- //
-
-        /// Update the contact point with a new one that is similar (very close)
-        void update(const ContactPointInfo* contactInfo);
-
-        /// Return true if the contact point is similar (close enougth) to another given contact point
-        bool isSimilarWithContactPoint(const ContactPointInfo* contactPoint) const;
 
         /// Set the cached penetration impulse
         void setPenetrationImpulse(decimal impulse);
@@ -125,10 +116,10 @@ class ContactPoint {
         // -------------------- Methods -------------------- //
 
         /// Constructor
-        ContactPoint(const ContactPointInfo* contactInfo, decimal persistentContactDistanceThreshold);
+        ContactPoint(const ContactPointInfo* contactInfo);
 
         /// Constructor
-        ContactPoint(const ContactPointInfo& contactInfo, decimal persistentContactDistanceThreshold);
+        ContactPoint(const ContactPointInfo& contactInfo);
 
         /// Destructor
         ~ContactPoint() = default;
@@ -197,12 +188,6 @@ RP3D_FORCE_INLINE const Vector3& ContactPoint::getLocalPointOnShape2() const {
  */
 RP3D_FORCE_INLINE decimal ContactPoint::getPenetrationImpulse() const {
     return mPenetrationImpulse;
-}
-
-// Return true if the contact point is similar (close enougth) to another given contact point
-RP3D_FORCE_INLINE bool ContactPoint::isSimilarWithContactPoint(const ContactPointInfo* localContactPointBody1) const {
-    return (localContactPointBody1->localPoint1 - mLocalPointOnShape1).lengthSquare() <= (mPersistentContactDistanceThreshold *
-            mPersistentContactDistanceThreshold);
 }
 
 // Set the cached penetration impulse
