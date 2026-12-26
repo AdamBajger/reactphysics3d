@@ -30,8 +30,6 @@
 // We want to use the ReactPhysics3D namespace
 using namespace reactphysics3d;
 
-decimal VoronoiSimplex::epsilon = decimal(0.0001);
-
 // Constructor
 VoronoiSimplex::VoronoiSimplex() : mNbPoints(0), mRecomputeClosestPoint(false), mIsClosestPointValid(false) {
 
@@ -91,7 +89,7 @@ void VoronoiSimplex::reduceSimplex(int bitsUsedPoints) {
 // Return true if the point is in the simplex
 bool VoronoiSimplex::isPointInSimplex(const Vector3& point) const {
 
-    // Close is measured against the size of the simplex, not against a fixed length
+    // The same point is one no farther than rounding puts it, for a simplex of this size
     const decimal sizeSquare = std::max(getMaxLengthSquareOfAPoint(), point.lengthSquare());
 
     // For each four possible points in the simplex
@@ -101,7 +99,7 @@ bool VoronoiSimplex::isPointInSimplex(const Vector3& point) const {
         decimal distanceSquare = (mPoints[i] - point).lengthSquare();
 
         // If the point is very close
-        if (distanceSquare <= epsilon * sizeSquare) {
+        if (distanceSquare <= MACHINE_EPSILON * MACHINE_EPSILON * sizeSquare) {
             return true;
         }
     }
@@ -130,8 +128,8 @@ bool VoronoiSimplex::isAffinelyDependent() const {
 
     assert(mNbPoints >= 0 && mNbPoints <= 4);
 
-    // A length, an area and a volume are each measured against the size of the
-    // simplex raised to the same power, not against a fixed number of metres
+    // A length, an area and a volume are zero when no larger than the rounding of
+    // one worked out from points this far from the origin
     const decimal sizeSquare = getMaxLengthSquareOfAPoint();
 
     switch(mNbPoints) {
@@ -139,14 +137,14 @@ bool VoronoiSimplex::isAffinelyDependent() const {
         case 1: return false;
 
         // Two points are independent if there distance is larger than zero
-        case 2: return (mPoints[1] - mPoints[0]).lengthSquare() <= epsilon * sizeSquare;
+        case 2: return (mPoints[1] - mPoints[0]).lengthSquare() <= MACHINE_EPSILON * MACHINE_EPSILON * sizeSquare;
 
         // Three points are independent if the triangle area is larger than zero
-        case 3: return (mPoints[1] - mPoints[0]).cross(mPoints[2] - mPoints[0]).lengthSquare() <= epsilon * sizeSquare * sizeSquare;
+        case 3: return (mPoints[1] - mPoints[0]).cross(mPoints[2] - mPoints[0]).lengthSquare() <= MACHINE_EPSILON * MACHINE_EPSILON * sizeSquare * sizeSquare;
 
         // Four points are independent if the tetrahedron volume is larger than zero
         // Test in three different ways (for more robustness)
-        case 4: return std::abs((mPoints[1] - mPoints[0]).dot((mPoints[2] - mPoints[0]).cross(mPoints[3] - mPoints[0]))) <= epsilon * sizeSquare * std::sqrt(sizeSquare);
+        case 4: return std::abs((mPoints[1] - mPoints[0]).dot((mPoints[2] - mPoints[0]).cross(mPoints[3] - mPoints[0]))) <= MACHINE_EPSILON * sizeSquare * std::sqrt(sizeSquare);
     }
 
     return false;
@@ -610,7 +608,7 @@ int VoronoiSimplex::testOriginOutsideOfPlane(const Vector3& a, const Vector3& b,
     // of this class must check that the simplex is not affinely dependent using the
     // isAffinelyDependent() method
     const decimal sizeSquare = getMaxLengthSquareOfAPoint();
-    if(signd * signd < epsilon * epsilon * sizeSquare * sizeSquare * sizeSquare) {
+    if(std::abs(signd) <= MACHINE_EPSILON * sizeSquare * std::sqrt(sizeSquare)) {
         return -1;
     }
 

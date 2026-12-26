@@ -84,9 +84,6 @@ class VoronoiSimplex {
         /// True if the last computed closest point is valid
         bool mIsClosestPointValid;
 
-        /// Epsilon value
-        static decimal epsilon;
-
         // -------------------- Methods -------------------- //
 
         /// Private copy-constructor
